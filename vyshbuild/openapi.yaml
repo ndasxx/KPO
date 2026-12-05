@@ -1,0 +1,318 @@
+openapi: 3.0.3
+info:
+  title: ВышBuild API
+  description: |
+    Публичное API API Gateway. Клиент ходит только сюда,
+    внутренние сервисы Store и Analysis вызываются Gateway синхронно.
+  version: "1.0"
+servers:
+  - url: http://localhost:8080
+
+paths:
+  /api/submissions:
+    post:
+      summary: Сдать работу на проверку
+      description: |
+        Сценарий: Gateway сохраняет файл в Store, затем синхронно вызывает Analysis
+        и возвращает и сдачу, и отчёт. Если Analysis недоступен, файл остаётся
+        сохранённым, а клиент получает 503 с submissionId и подсказкой.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [student, assignmentId, file]
+              properties:
+                student:
+                  type: string
+                  example: Сиротина Дарья
+                assignmentId:
+                  type: string
+                  example: ДЗ-1
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Сдача сохранена, анализ выполнен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: "#/components/schemas/Submission"
+                  report:
+                    $ref: "#/components/schemas/BuildReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    get:
+      summary: Список сдач
+      parameters:
+        - name: assignmentId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Сдачи
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Submission"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/submissions/{submissionId}/analyze:
+    post:
+      summary: Повторный анализ уже сохранённой сдачи
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Новый отчёт
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildReport"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/assignments/{assignmentId}/reports:
+    get:
+      summary: Сводка по заданию для преподавателя
+      description: Gateway собирает сдачи из Store и отчёты из Analysis в одну сводку.
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: ДЗ-1
+      responses:
+        "200":
+          description: Статусы по всем сдачам
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentSummary"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/reports/{reportId}:
+    get:
+      summary: Отчёт по id
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Отчёт
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildReport"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/reports/{reportId}/card:
+    get:
+      summary: Карточка билда (HTML-визуализация)
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: HTML-страница
+          content:
+            text/html: {}
+
+  /api/artifacts/{artifactId}:
+    get:
+      summary: Скачать сохранённый файл
+      parameters:
+        - name: artifactId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Байты файла
+          content:
+            application/octet-stream: {}
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /health:
+    get:
+      summary: Состояние gateway и обоих сервисов
+      responses:
+        "200":
+          description: ok/down по каждому сервису
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  gateway: ok
+                  store: ok
+                  analysis: down
+
+components:
+  responses:
+    BadRequest:
+      description: Ошибка валидации запроса
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Объект не найден
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ServiceUnavailable:
+      description: Один из внутренних сервисов недоступен
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Error"
+              - type: object
+                properties:
+                  service:
+                    type: string
+                  reason:
+                    type: string
+                  submissionId:
+                    type: string
+                    description: Только при сдаче, если файл уже сохранён
+                  hint:
+                    type: string
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    Submission:
+      type: object
+      properties:
+        submissionId:
+          type: string
+        studentName:
+          type: string
+        assignmentId:
+          type: string
+        fileName:
+          type: string
+        size:
+          type: integer
+        artifactId:
+          type: string
+        attempt:
+          type: integer
+        submittedAt:
+          type: string
+    Check:
+      type: object
+      properties:
+        name:
+          type: string
+        critical:
+          type: boolean
+          description: true = влияет на цвет билда, false = предупреждение
+        passed:
+          type: boolean
+        message:
+          type: string
+    BuildReport:
+      type: object
+      properties:
+        reportId:
+          type: string
+        submissionId:
+          type: string
+        studentName:
+          type: string
+        assignmentId:
+          type: string
+        fileName:
+          type: string
+        attempt:
+          type: integer
+        status:
+          type: string
+          enum: [GREEN, RED]
+        success:
+          type: boolean
+        summary:
+          type: string
+        createdAt:
+          type: string
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Check"
+    AssignmentSummary:
+      type: object
+      properties:
+        assignmentId:
+          type: string
+        total:
+          type: integer
+        green:
+          type: integer
+        red:
+          type: integer
+        pending:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              submissionId:
+                type: string
+              studentName:
+                type: string
+              fileName:
+                type: string
+              attempt:
+                type: integer
+              submittedAt:
+                type: string
+              size:
+                type: integer
+              status:
+                type: string
+                enum: [GREEN, RED, NO_REPORT]
+              success:
+                type: boolean
+              summary:
+                type: string
+              reportId:
+                type: string

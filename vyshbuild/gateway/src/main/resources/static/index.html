@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ВышBuild</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, 'Segoe UI', sans-serif; background: #f6f8fa; margin: 0; color: #1f2328; }
+  header { background: #0d1117; color: white; padding: 24px 32px; }
+  header h1 { margin: 0; font-size: 26px; }
+  header .slogan { color: #7ee2a8; margin-top: 4px; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
+  section { background: white; border-radius: 12px; padding: 24px; margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  h2 { margin-top: 0; font-size: 18px; }
+  label { display: block; font-size: 13px; color: #57606a; margin: 12px 0 4px; }
+  input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid #d0d7de; border-radius: 6px; font-size: 14px; }
+  button { background: #1f883d; color: white; border: none; border-radius: 6px;
+           padding: 10px 18px; font-size: 14px; cursor: pointer; margin-top: 16px; }
+  button.secondary { background: #0969da; }
+  button:hover { opacity: .9; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }
+  .build { border: 1px solid #d0d7de; border-left: 5px solid #cf222e; border-radius: 8px; padding: 12px 16px; }
+  .build.green { border-left-color: #1a7f37; }
+  .build.pending { border-left-color: #9a6700; }
+  .build .who { font-weight: 600; }
+  .build .file { color: #57606a; font-size: 13px; word-break: break-all; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 10px;
+           padding: 2px 10px; color: white; background: #cf222e; }
+  .badge.green { background: #1a7f37; }
+  .badge.pending { background: #9a6700; }
+  .summary { color: #57606a; font-size: 13px; margin: 8px 0; }
+  .totals { font-size: 15px; margin-top: 12px; }
+  pre { background: #0d1117; color: #7ee2a8; border-radius: 8px; padding: 12px;
+        font-size: 12px; overflow: auto; max-height: 300px; }
+  #health { font-size: 13px; color: #57606a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ВышBuild</h1>
+  <div class="slogan">«Если зелёное, можно спать»</div>
+</header>
+<main>
+
+<section>
+  <h2>Сдать работу</h2>
+  <form id="submitForm">
+    <label>Студент</label>
+    <input type="text" name="student" placeholder="Сиротина Дарья" required>
+    <label>Задание</label>
+    <input type="text" name="assignmentId" value="ДЗ-1" required>
+    <label>Файл с исходниками (zip или одиночный исходник)</label>
+    <input type="file" name="file" required>
+    <button type="submit">Отправить на проверку</button>
+  </form>
+  <div id="submitResult"></div>
+</section>
+
+<section>
+  <h2>Сводка по заданию (для преподавателя)</h2>
+  <label>Задание</label>
+  <input type="text" id="assignmentInput" value="ДЗ-1">
+  <button class="secondary" onclick="loadReports()">Показать билды</button>
+  <div class="totals" id="totals"></div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section>
+  <h2>Состояние сервисов</h2>
+  <div id="health">загрузка...</div>
+  <button class="secondary" onclick="loadHealth()">Обновить</button>
+</section>
+
+</main>
+<script>
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+document.getElementById('submitForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  const box = document.getElementById('submitResult');
+  box.innerHTML = '<p>Проверяем...</p>';
+  try {
+    const resp = await fetch('/api/submissions', { method: 'POST', body: form });
+    const data = await resp.json();
+    if (!resp.ok) {
+      box.innerHTML = '<pre>' + esc(JSON.stringify(data, null, 2)) + '</pre>';
+      return;
+    }
+    const r = data.report;
+    box.innerHTML =
+      '<p>Сдача сохранена (попытка №' + esc(data.submission.attempt) + '), отчёт: ' +
+      '<a href="/api/reports/' + esc(r.reportId) + '/card" target="_blank">карточка билда</a></p>' +
+      '<div class="cards"><div class="build ' + (r.success ? 'green' : '') + '">' +
+      '<span class="badge ' + (r.success ? 'green' : '') + '">' + esc(r.status) + '</span> ' +
+      '<span class="who">' + esc(r.studentName) + '</span>' +
+      '<div class="summary">' + esc(r.summary) + '</div></div></div>';
+    loadReports();
+  } catch (err) {
+    box.innerHTML = '<p>Ошибка сети: ' + esc(err) + '</p>';
+  }
+});
+
+async function loadReports() {
+  const assignment = encodeURIComponent(document.getElementById('assignmentInput').value);
+  const resp = await fetch('/api/assignments/' + assignment + '/reports');
+  const data = await resp.json();
+  if (!resp.ok) {
+    document.getElementById('totals').textContent = data.error || 'Ошибка';
+    document.getElementById('cards').innerHTML = '<pre>' + esc(JSON.stringify(data, null, 2)) + '</pre>';
+    return;
+  }
+  document.getElementById('totals').innerHTML =
+    'Всего сдач: <b>' + data.total + '</b> · ' +
+    '<span style="color:#1a7f37">зелёных: ' + data.green + '</span> · ' +
+    '<span style="color:#cf222e">красных: ' + data.red + '</span> · без отчёта: ' + data.pending;
+  document.getElementById('cards').innerHTML = data.items.map(item => {
+    const cls = item.status === 'GREEN' ? 'green' : (item.status === 'NO_REPORT' ? 'pending' : '');
+    const link = item.reportId ? ' <a href="/api/reports/' + esc(item.reportId) + '/card" target="_blank">отчёт</a>' : '';
+    return '<div class="build ' + cls + '">' +
+      '<span class="badge ' + cls + '">' + esc(item.status) + '</span> ' +
+      '<span class="who">' + esc(item.studentName) + '</span> (попытка ' + esc(item.attempt) + ')' +
+      '<div class="file">' + esc(item.fileName) + ' · ' + esc(item.size) + ' байт</div>' +
+      '<div class="summary">' + esc(item.summary) + '</div>' + link + '</div>';
+  }).join('') || '<p>Сдач пока нет.</p>';
+}
+
+async function loadHealth() {
+  const resp = await fetch('/health');
+  const data = await resp.json();
+  document.getElementById('health').textContent = JSON.stringify(data);
+}
+
+loadHealth();
+loadReports();
+</script>
+</body>
+</html>

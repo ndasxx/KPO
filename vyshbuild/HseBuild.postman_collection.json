@@ -1,0 +1,302 @@
+{
+  "info": {
+    "name": "ВышBuild (КПО ДЗ-3)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Сдача -> хранение -> синхронный анализ -> отчёты. baseUrl = API Gateway."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "storeUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "analysisUrl",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "assignmentId",
+      "value": "ДЗ-1"
+    },
+    {
+      "key": "submissionId",
+      "value": ""
+    },
+    {
+      "key": "artifactId",
+      "value": ""
+    },
+    {
+      "key": "reportId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Основной сценарий",
+      "item": [
+        {
+          "name": "Сдать работу (zip с проектом)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "submissions"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student",
+                  "value": "Сиротина Дарья",
+                  "type": "text"
+                },
+                {
+                  "key": "assignmentId",
+                  "value": "ДЗ-1",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "examples/good-submission.zip"
+                }
+              ]
+            },
+            "description": "Прикрепить examples/good-submission.zip (зелёный), examples/readme-only.zip (красный) или examples/empty.txt (красный). ID сохраняются в переменные коллекции."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const r = pm.response.json();",
+                  "  pm.collectionVariables.set('submissionId', r.submission.submissionId);",
+                  "  pm.collectionVariables.set('artifactId', r.submission.artifactId);",
+                  "  pm.collectionVariables.set('reportId', r.report.reportId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сводка по заданию (преподаватель)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/assignments/{{assignmentId}}/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "assignments",
+                "{{assignmentId}}",
+                "reports"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Список сдач",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/submissions?assignmentId={{assignmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "submissions?assignmentId={{assignmentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Отчёт по id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/{{reportId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "{{reportId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Карточка билда (HTML)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/{{reportId}}/card",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "{{reportId}}",
+                "card"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Скачать артефакт",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/artifacts/{{artifactId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "artifacts",
+                "{{artifactId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Повторный анализ сдачи",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/submissions/{{submissionId}}/analyze",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "submissions",
+                "{{submissionId}}",
+                "analyze"
+              ]
+            },
+            "description": "Сценарий: Analysis был недоступен при сдаче, файл сохранился, теперь догоняем анализ."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Состояние и падение сервисов",
+      "item": [
+        {
+          "name": "Health всей системы",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Остановите контейнер analysis или store и повторите: сервис станет down, API вернёт 503 с внятным JSON."
+          }
+        },
+        {
+          "name": "Health Store (напрямую)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{storeUrl}}/health",
+              "host": [
+                "{{storeUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Health Analysis (напрямую)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{analysisUrl}}/health",
+              "host": [
+                "{{analysisUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Внутренние API (отладка)",
+      "item": [
+        {
+          "name": "Store: сдачи",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{storeUrl}}/internal/submissions",
+              "host": [
+                "{{storeUrl}}"
+              ],
+              "path": [
+                "internal",
+                "submissions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Analysis: отчёты",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{analysisUrl}}/internal/reports",
+              "host": [
+                "{{analysisUrl}}"
+              ],
+              "path": [
+                "internal",
+                "reports"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

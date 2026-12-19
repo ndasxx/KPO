@@ -1,0 +1,282 @@
+openapi: 3.0.3
+info:
+  title: ВышМаркет API
+  description: |
+    Запросы к счетам и заказам принимают user_id. После создания заказа
+    оплата выполняется в фоне.
+  version: "1.0"
+servers:
+  - url: http://localhost:8080
+
+paths:
+  /api/accounts:
+    post:
+      summary: Создать счёт
+      description: Идемпотентно, повторный вызов вернёт существующий счёт.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: string
+                  example: daria
+      responses:
+        "201":
+          description: Счёт
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/accounts/topup:
+    post:
+      summary: Пополнить счёт
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, amount]
+              properties:
+                user_id:
+                  type: string
+                amount:
+                  type: number
+                  description: Сумма в рублях, до двух знаков
+                  example: 100.50
+      responses:
+        "200":
+          description: Счёт с новым балансом
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/accounts/balance:
+    get:
+      summary: Баланс счёта
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Баланс
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/orders:
+    post:
+      summary: Создать заказ (асинхронная оплата)
+      description: |
+        Заказ сразу получает статус NEW. После оплаты статус меняется на FINISHED
+        или CANCELLED. Причина отказа приходит в failReason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, amount]
+              properties:
+                user_id:
+                  type: string
+                amount:
+                  type: number
+                  description: Сумма в рублях, до двух знаков после запятой
+                  example: 40.50
+                description:
+                  type: string
+                  example: Мерч ВШЭ
+      responses:
+        "201":
+          description: Заказ в статусе NEW
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    get:
+      summary: Список заказов пользователя
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Заказы
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/orders/{orderId}:
+    get:
+      summary: Статус отдельного заказа
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Заказ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/payments/{orderId}:
+    get:
+      summary: Платёж по заказу
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Платёж
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /health:
+    get:
+      summary: Состояние gateway и сервисов
+      responses:
+        "200":
+          description: ok/down
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  gateway: ok
+                  orders: ok
+                  payments: ok
+
+components:
+  parameters:
+    UserId:
+      name: user_id
+      in: query
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Ошибка валидации
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Объект не найден
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ServiceUnavailable:
+      description: Внутренний сервис недоступен
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    Account:
+      type: object
+      properties:
+        userId:
+          type: string
+        balance:
+          type: number
+          description: Баланс в рублях
+    Order:
+      type: object
+      properties:
+        orderId:
+          type: string
+        userId:
+          type: string
+        amount:
+          type: number
+        description:
+          type: string
+        status:
+          type: string
+          enum: [NEW, FINISHED, CANCELLED]
+        failReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+    Payment:
+      type: object
+      properties:
+        paymentId:
+          type: string
+        orderId:
+          type: string
+        userId:
+          type: string
+        amount:
+          type: number
+        status:
+          type: string
+          enum: [SUCCESS, FAILED]
+        reason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string

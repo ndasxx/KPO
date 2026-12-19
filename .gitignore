@@ -13,3 +13,6 @@ exports/
 
 # Данные Store при локальном запуске hw3
 vyshbuild/data/
+
+# Базы SQLite при локальном запуске ВышМаркета
+vyshmarket/data/
